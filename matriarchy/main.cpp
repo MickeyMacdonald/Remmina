@@ -16,6 +16,10 @@
 #include <QUuid>
 #include <QUrl>
 #include <memory>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <cstdio>
 
 using KeyFile = std::unique_ptr<GKeyFile, decltype(&g_key_file_unref)>;
 
@@ -33,19 +37,68 @@ static QUrl endpoint(const QString &input)
     return url;
 }
 
+static QDir profileDirectory()
+{
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/profiles");
+}
+
+static QJsonArray savedConnections()
+{
+    QJsonArray entries;
+    for (const auto &entry : profileDirectory().entryInfoList({"*.remmina"}, QDir::Files, QDir::Name)) {
+        KeyFile profile(g_key_file_new(), g_key_file_unref);
+        if (g_key_file_load_from_file(profile.get(), QFile::encodeName(entry.absoluteFilePath()), G_KEY_FILE_NONE, nullptr))
+            entries.append(QJsonObject{{"id", entry.fileName()}, {"name", field(profile.get(), "name")},
+                                       {"protocol", field(profile.get(), "protocol")}});
+    }
+    return entries;
+}
+
+static bool openSession(const QString &target)
+{
+    return QProcess::startDetached(REMMINA_CLIENT, {"--gapplication-app-id=org.matriarchy.Rdc.Session", "--connect", target});
+}
+
+static bool openSaved(const QString &id)
+{
+    if (id != QFileInfo(id).fileName() || !id.endsWith(".remmina")) return false;
+    const auto path = profileDirectory().filePath(id);
+    KeyFile profile(g_key_file_new(), g_key_file_unref);
+    if (!g_key_file_load_from_file(profile.get(), QFile::encodeName(path), G_KEY_FILE_NONE, nullptr)) return false;
+    if (field(profile.get(), "protocol") != "SSH") return openSession(path);
+    const auto url = endpoint(field(profile.get(), "server"));
+    if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty()) return false;
+    QStringList args{"-e", "ssh", "-p", QString::number(url.port(22))};
+    const auto user = field(profile.get(), "username");
+    if (!user.isEmpty()) args << "-l" << user;
+    args << "--" << url.host();
+    return QProcess::startDetached("xdg-terminal-exec", args);
+}
+
 int main(int argc, char **argv)
 {
+    if (argc > 1 && (QByteArray(argv[1]) == "--list-connections" || QByteArray(argv[1]) == "--connect-saved")) {
+        QCoreApplication cli(argc, argv);
+        cli.setApplicationName("remmina-matriarchy");
+        if (cli.arguments().value(1) == "--list-connections") {
+            puts(QJsonDocument(savedConnections()).toJson(QJsonDocument::Compact).constData());
+            return 0;
+        }
+        return argc == 3 && openSaved(cli.arguments().at(2)) ? 0 : 1;
+    }
     QApplication app(argc, argv);
+    const bool tile = app.arguments().contains("--tile");
     app.setApplicationName("remmina-matriarchy");
     app.setApplicationDisplayName(QObject::tr("Kinfolk"));
-    app.setDesktopFileName("remmina-matriarchy");
+    app.setDesktopFileName(tile ? "kinfolk-tile" : "remmina-matriarchy");
     Matriarchy::applyTheme(app);
     app.setStyleSheet(Matriarchy::controlsStyle());
     QWidget window;
     window.setWindowTitle(app.applicationDisplayName());
     window.setWindowIcon(QIcon::fromTheme("org.remmina.Remmina"));
     auto *layout = new QVBoxLayout(&window);
-    layout->setSizeConstraint(QLayout::SetFixedSize);
+    if (!tile) layout->setSizeConstraint(QLayout::SetFixedSize);
+    else layout->setAlignment(Qt::AlignTop);
     auto *overview = new QWidget;
     auto *home = new QVBoxLayout(overview);
     auto *header = new Matriarchy::SectionHeader(QObject::tr("Kinfolk"));
@@ -116,13 +169,12 @@ int main(int argc, char **argv)
     layout->addWidget(editor);
     editor->hide();
 
-    const QDir profiles(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/profiles");
+    const auto profiles = profileDirectory();
     auto warn = [&](const QString &message) {
         QMessageBox::warning(&window, app.applicationDisplayName(), message);
     };
-    const QString sessionId = "--gapplication-app-id=org.matriarchy.Rdc.Session";
     auto launch = [&](const QString &target) {
-        if (!QProcess::startDetached(REMMINA_CLIENT, {sessionId, "--connect", target}))
+        if (!openSession(target))
             warn(QObject::tr("Could not start the installed Remmina client."));
     };
     auto validHost = [](const QString &value) {
@@ -144,17 +196,18 @@ int main(int argc, char **argv)
         auto *start = new QPushButton(QObject::tr("Connect"));
         start->setAccessibleName(QObject::tr("Connect to %1").arg(title));
         row->addWidget(start);
-        QObject::connect(start, &QPushButton::clicked, [&, path] { launch(path); });
+        QObject::connect(start, &QPushButton::clicked, [&, path] {
+            if (!openSaved(QFileInfo(path).fileName())) warn(QObject::tr("Could not open the saved connection."));
+        });
         if (!firstConnection) firstConnection = start;
         rows->addWidget(card);
         library->setFixedHeight(qMin(rows->sizeHint().height() + 2, 250));
         library->show();
     };
     library->hide();
-    for (const auto &entry : profiles.entryInfoList({"*.remmina"}, QDir::Files, QDir::Name)) {
-        KeyFile profile(g_key_file_new(), g_key_file_unref);
-        if (g_key_file_load_from_file(profile.get(), QFile::encodeName(entry.absoluteFilePath()), G_KEY_FILE_NONE, nullptr))
-            addConnection(field(profile.get(), "name"), field(profile.get(), "protocol"), entry.absoluteFilePath());
+    for (const auto &value : savedConnections()) {
+        const auto item = value.toObject();
+        addConnection(item["name"].toString(), item["protocol"].toString(), profiles.filePath(item["id"].toString()));
     }
     connect->setEnabled(false);
     QObject::connect(quick, &QLineEdit::textChanged, [&](const QString &text) {

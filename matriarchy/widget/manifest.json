@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1, "id": "matriarchy.kinfolk", "name": "Kinfolk", "version": "1.0.0",
+  "author": "Matriarchy", "license": "AGPL-3.0-or-later",
+  "description": "Open a saved remote connection or expand the Kinfolk controller.",
+  "kinds": ["bar-widget"], "entryPoints": {"barWidget":"Widget.qml"},
+  "barWidget": {"displayName":"Kinfolk","category":"Tools","allowMultiple":false,"defaultSection":"right"}
+}
