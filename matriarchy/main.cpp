@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include "SessionTheme.h"
 #include <glib.h>
 #include <Matriarchy/Identity.h>
 #include <Matriarchy/Panels.h>
@@ -56,7 +57,13 @@ static QJsonArray savedConnections()
 
 static bool openSession(const QString &target)
 {
-    return QProcess::startDetached(REMMINA_CLIENT, {"--gapplication-app-id=org.matriarchy.Rdc.Session", "--connect", target});
+    QProcess session;
+    session.setProgram(REMMINA_CLIENT);
+    session.setArguments({"--gapplication-app-id=org.matriarchy.Kinfolk.Viewer", "--connect", target});
+    auto env = QProcessEnvironment::systemEnvironment();
+    if (prepareSessionTheme()) env.insert("GTK_THEME", "KinfolkSession");
+    session.setProcessEnvironment(env);
+    return session.startDetached();
 }
 
 static bool openSaved(const QString &id)

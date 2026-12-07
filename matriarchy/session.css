@@ -1,0 +1,47 @@
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");
+
+#remmina-connection-window-scrolled toolbar,
+#remmina-connection-window-fullscreen toolbar,
+#remmina-connection-window-scrolled notebook > header,
+#remmina-connection-window-fullscreen notebook > header {
+    background: @kinfolk_background;
+    color: @kinfolk_foreground;
+    border: 0;
+    box-shadow: none;
+    padding: 4px;
+    font-family: monospace;
+}
+
+#remmina-connection-window-scrolled notebook > header tab,
+#remmina-connection-window-fullscreen notebook > header tab {
+    background: transparent;
+    color: @kinfolk_foreground;
+    border: 1px solid transparent;
+    border-radius: 14px;
+    box-shadow: none;
+    padding: 1px 8px;
+}
+
+#remmina-connection-window-scrolled notebook > header tab:checked,
+#remmina-connection-window-fullscreen notebook > header tab:checked {
+    background: @kinfolk_selection;
+    border-color: @kinfolk_accent;
+}
+
+#remmina-connection-window-scrolled toolbar button,
+#remmina-connection-window-fullscreen toolbar button {
+    background: transparent;
+    color: @kinfolk_foreground;
+    border: 1px solid transparent;
+    border-radius: 14px;
+    box-shadow: none;
+    padding: 4px;
+}
+
+#remmina-connection-window-scrolled toolbar button:hover,
+#remmina-connection-window-scrolled toolbar button:checked,
+#remmina-connection-window-fullscreen toolbar button:hover,
+#remmina-connection-window-fullscreen toolbar button:checked {
+    background: @kinfolk_selection;
+    border-color: @kinfolk_accent;
+}
