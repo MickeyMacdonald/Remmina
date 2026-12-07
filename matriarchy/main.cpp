@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <glib.h>
+#include <Matriarchy/Identity.h>
 #include <Matriarchy/Panels.h>
 #include <Matriarchy/Widgets.h>
 #include <QComboBox>
@@ -10,6 +11,7 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QSaveFile>
+#include <QScrollArea>
 #include <QStandardPaths>
 #include <QUuid>
 #include <QUrl>
@@ -46,22 +48,31 @@ int main(int argc, char **argv)
     layout->setSizeConstraint(QLayout::SetFixedSize);
     auto *overview = new QWidget;
     auto *home = new QVBoxLayout(overview);
-    auto *header = new Matriarchy::SectionHeader(QObject::tr("Remote desktops"));
+    auto *header = new Matriarchy::SectionHeader(QObject::tr("Kinfolk"));
     auto *add = new QPushButton(QObject::tr("New connection…"));
+    auto *open = new QPushButton(QObject::tr("Open profile…"));
+    header->addActionWidget(open);
     header->addActionWidget(add);
     home->addWidget(header);
-    auto *library = new QComboBox;
+
+    auto *library = new QScrollArea;
+    library->setFrameShape(QFrame::NoFrame);
+    library->setWidgetResizable(true);
+    library->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     library->setAccessibleName(QObject::tr("Saved connections"));
+    auto *cards = new QWidget;
+    auto *rows = new QVBoxLayout(cards);
+    rows->setContentsMargins(0, 0, 0, 0);
+    rows->setAlignment(Qt::AlignTop);
+    library->setWidget(cards);
     home->addWidget(library);
+
+    auto *actions = new QHBoxLayout;
     auto *quick = new QLineEdit;
     quick->setAccessibleName(QObject::tr("Quick connect"));
     quick->setPlaceholderText(QObject::tr("Computer name or IP address"));
-    home->addWidget(quick);
-    auto *actions = new QHBoxLayout;
-    auto *open = new QPushButton(QObject::tr("Open profile…"));
-    auto *connect = new QPushButton(QObject::tr("Connect"));
-    actions->addWidget(open);
-    actions->addStretch();
+    auto *connect = new QPushButton(QObject::tr("Quick connect"));
+    actions->addWidget(quick);
     actions->addWidget(connect);
     home->addLayout(actions);
     layout->addWidget(overview);
@@ -106,12 +117,6 @@ int main(int argc, char **argv)
     editor->hide();
 
     const QDir profiles(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/profiles");
-    library->addItem(QObject::tr("Quick connect"));
-    for (const auto &entry : profiles.entryInfoList({"*.remmina"}, QDir::Files, QDir::Name)) {
-        KeyFile profile(g_key_file_new(), g_key_file_unref);
-        if (g_key_file_load_from_file(profile.get(), QFile::encodeName(entry.absoluteFilePath()), G_KEY_FILE_NONE, nullptr))
-            library->addItem(field(profile.get(), "name"), entry.absoluteFilePath());
-    }
     auto warn = [&](const QString &message) {
         QMessageBox::warning(&window, app.applicationDisplayName(), message);
     };
@@ -125,16 +130,38 @@ int main(int argc, char **argv)
         return url.isValid() && !url.host().isEmpty() && url.port() != 0 &&
                !value.contains('@') && !value.trimmed().endsWith(':');
     };
-    auto refresh = [&] {
-        quick->setVisible(library->currentIndex() == 0);
-        connect->setEnabled(library->currentIndex() > 0 || validHost(quick->text()));
+    QPushButton *firstConnection = nullptr;
+    auto addConnection = [&](const QString &title, const QString &protocol, const QString &path) {
+        auto *card = new QWidget;
+        auto *row = new QHBoxLayout(card);
+        row->setContentsMargins(4, 4, 4, 4);
+        row->addWidget(new Matriarchy::ContactCircle(title, 32));
+        auto *label = new QLabel(title);
+        label->setTextFormat(Qt::PlainText);
+        label->setWordWrap(true);
+        row->addWidget(label, 1);
+        row->addWidget(new Matriarchy::StatusBadge(protocol));
+        auto *start = new QPushButton(QObject::tr("Connect"));
+        start->setAccessibleName(QObject::tr("Connect to %1").arg(title));
+        row->addWidget(start);
+        QObject::connect(start, &QPushButton::clicked, [&, path] { launch(path); });
+        if (!firstConnection) firstConnection = start;
+        rows->addWidget(card);
+        library->setFixedHeight(qMin(rows->sizeHint().height() + 2, 250));
+        library->show();
     };
-    QObject::connect(library, &QComboBox::currentIndexChanged, refresh);
-    QObject::connect(quick, &QLineEdit::textChanged, refresh);
-    refresh();
+    library->hide();
+    for (const auto &entry : profiles.entryInfoList({"*.remmina"}, QDir::Files, QDir::Name)) {
+        KeyFile profile(g_key_file_new(), g_key_file_unref);
+        if (g_key_file_load_from_file(profile.get(), QFile::encodeName(entry.absoluteFilePath()), G_KEY_FILE_NONE, nullptr))
+            addConnection(field(profile.get(), "name"), field(profile.get(), "protocol"), entry.absoluteFilePath());
+    }
+    connect->setEnabled(false);
+    QObject::connect(quick, &QLineEdit::textChanged, [&](const QString &text) {
+        connect->setEnabled(validHost(text));
+    });
     QObject::connect(connect, &QPushButton::clicked, [&] {
-        launch(library->currentIndex() ? library->currentData().toString()
-                                      : QString::fromLatin1(endpoint(quick->text()).toEncoded()));
+        launch(QString::fromLatin1(endpoint(quick->text()).toEncoded()));
     });
     QObject::connect(quick, &QLineEdit::returnPressed, connect, &QPushButton::click);
     QObject::connect(open, &QPushButton::clicked, [&] {
@@ -145,14 +172,14 @@ int main(int argc, char **argv)
     auto showHome = [&] {
         editor->hide();
         overview->show();
-        if (library->currentIndex()) library->setFocus(); else quick->setFocus();
+        if (firstConnection) firstConnection->setFocus(); else quick->setFocus();
     };
     QObject::connect(cancel, &QPushButton::clicked, showHome);
     QObject::connect(add, &QPushButton::clicked, [&] {
         for (auto *input : {name, user, domain, gateway}) input->clear();
         const auto url = endpoint(quick->text());
-        host->setText(library->currentIndex() ? QString() : url.host(QUrl::EncodeUnicode));
-        port->setValue(library->currentIndex() ? 3389 : url.port(3389));
+        host->setText(url.host(QUrl::EncodeUnicode));
+        port->setValue(url.port(3389));
         display->setCurrentIndex(0);
         audio->setCurrentIndex(0);
         clipboard->setChecked(true);
@@ -194,14 +221,13 @@ int main(int argc, char **argv)
             warn(QObject::tr("Could not save the connection profile."));
             return;
         }
-        library->addItem(title, path);
-        library->setCurrentIndex(library->count() - 1);
+        addConnection(title, QStringLiteral("RDP"), path);
         showHome();
         if (startSession) launch(path);
     };
     QObject::connect(save, &QPushButton::clicked, [&] { saveProfile(false); });
     QObject::connect(saveConnect, &QPushButton::clicked, [&] { saveProfile(true); });
-    quick->setFocus();
+    if (firstConnection) firstConnection->setFocus(); else quick->setFocus();
     window.show();
     return app.exec();
 }
