@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(RemminaMatriarchy LANGUAGES CXX)
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(MatriarchyUI 0.1.5 CONFIG REQUIRED)
+add_executable(remmina-matriarchy main.cpp)
+target_link_libraries(remmina-matriarchy PRIVATE Matriarchy::Widgets Qt6::Widgets)
+install(TARGETS remmina-matriarchy RUNTIME DESTINATION bin)
+install(FILES remmina-matriarchy.desktop DESTINATION share/applications)

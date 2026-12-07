@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Remmina (Matriarchy)
+Comment=Connect to a remote desktop
+Exec=remmina-matriarchy
+Icon=org.remmina.Remmina
+Categories=Network;RemoteAccess;
