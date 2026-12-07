@@ -1,67 +1,207 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+#include <glib.h>
 #include <Matriarchy/Panels.h>
+#include <Matriarchy/Widgets.h>
+#include <QComboBox>
 #include <QFileDialog>
+#include <QFormLayout>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QProcess>
 #include <QPushButton>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QUuid>
 #include <QUrl>
+#include <memory>
+
+using KeyFile = std::unique_ptr<GKeyFile, decltype(&g_key_file_unref)>;
+
+static QString field(GKeyFile *profile, const char *key)
+{
+    g_autofree char *value = g_key_file_get_string(profile, "remmina", key, nullptr);
+    return QString::fromUtf8(value);
+}
+
+static QUrl endpoint(const QString &input)
+{
+    QUrl url;
+    url.setScheme("rdp");
+    url.setAuthority(input.trimmed(), QUrl::StrictMode);
+    return url;
+}
 
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
-    app.setApplicationDisplayName(QObject::tr("Remmina (Matriarchy)"));
+    app.setApplicationName("remmina-matriarchy");
+    app.setApplicationDisplayName(QObject::tr("Matriarchy RDC"));
     app.setDesktopFileName("remmina-matriarchy");
-
+    Matriarchy::applyTheme(app);
+    app.setStyleSheet(Matriarchy::controlsStyle());
     QWidget window;
     window.setWindowTitle(app.applicationDisplayName());
     window.setWindowIcon(QIcon::fromTheme("org.remmina.Remmina"));
     auto *layout = new QVBoxLayout(&window);
-    auto *header = new Matriarchy::SectionHeader(QObject::tr("Remote desktop"));
+    layout->setSizeConstraint(QLayout::SetFixedSize);
+    auto *overview = new QWidget;
+    auto *home = new QVBoxLayout(overview);
+    auto *header = new Matriarchy::SectionHeader(QObject::tr("Remote desktops"));
+    auto *add = new QPushButton(QObject::tr("New connection…"));
+    header->addActionWidget(add);
+    home->addWidget(header);
+    auto *library = new QComboBox;
+    library->setAccessibleName(QObject::tr("Saved connections"));
+    home->addWidget(library);
+    auto *quick = new QLineEdit;
+    quick->setAccessibleName(QObject::tr("Quick connect"));
+    quick->setPlaceholderText(QObject::tr("Computer name or IP address"));
+    home->addWidget(quick);
+    auto *actions = new QHBoxLayout;
     auto *open = new QPushButton(QObject::tr("Open profile…"));
-    header->addActionWidget(open);
-    layout->addWidget(header);
+    auto *connect = new QPushButton(QObject::tr("Connect"));
+    actions->addWidget(open);
+    actions->addStretch();
+    actions->addWidget(connect);
+    home->addLayout(actions);
+    layout->addWidget(overview);
 
-    auto *label = new QLabel(QObject::tr("&RDP server"));
-    auto *server = new QLineEdit;
-    server->setPlaceholderText(QObject::tr("Computer name or IP address"));
-    label->setBuddy(server);
-    layout->addWidget(label);
-    layout->addWidget(server);
-    auto *connectButton = new QPushButton(QObject::tr("Connect"));
-    connectButton->setEnabled(false);
-    layout->addWidget(connectButton, 0, Qt::AlignRight);
-
-    auto launch = [&](const QString &destination) {
-        if (!QProcess::startDetached("remmina", {"--connect", destination}))
-            QMessageBox::warning(&window, app.applicationDisplayName(),
-                                 QObject::tr("Could not start Remmina. Check that it is installed and available on PATH."));
+    auto *editor = new QWidget;
+    auto *form = new QFormLayout(editor);
+    form->addRow(new Matriarchy::SectionHeader(QObject::tr("New RDP connection")));
+    auto textField = [&](const QString &label) {
+        auto *input = new QLineEdit;
+        form->addRow(label, input);
+        return input;
     };
+    auto *name = textField(QObject::tr("Connection name"));
+    auto *host = textField(QObject::tr("Computer"));
+    auto *port = new Matriarchy::NumberField;
+    port->setRange(1, 65535);
+    form->addRow(QObject::tr("Port"), port);
+    auto *user = textField(QObject::tr("Username"));
+    auto *domain = textField(QObject::tr("Domain"));
+    auto *gateway = textField(QObject::tr("RD Gateway"));
+    auto *display = new QComboBox;
+    display->addItem(QObject::tr("Fit initial window"), 2);
+    display->addItem(QObject::tr("Match local display"), 1);
+    form->addRow(QObject::tr("Desktop size"), display);
+    auto *audio = new QComboBox;
+    audio->addItem(QObject::tr("On this computer"), "local");
+    audio->addItem(QObject::tr("On remote computer"), "remote");
+    audio->addItem(QObject::tr("Off"), "off");
+    form->addRow(QObject::tr("Audio"), audio);
+    auto *clipboard = new Matriarchy::SwitchRow(QObject::tr("Share clipboard"));
+    form->addRow(clipboard);
+    auto *footer = new QHBoxLayout;
+    auto *cancel = new QPushButton(QObject::tr("Cancel"));
+    auto *save = new QPushButton(QObject::tr("Save"));
+    auto *saveConnect = new QPushButton(QObject::tr("Save and connect"));
+    footer->addWidget(cancel);
+    footer->addStretch();
+    footer->addWidget(save);
+    footer->addWidget(saveConnect);
+    form->addRow(footer);
+    layout->addWidget(editor);
+    editor->hide();
+
+    const QDir profiles(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/profiles");
+    library->addItem(QObject::tr("Quick connect"));
+    for (const auto &entry : profiles.entryInfoList({"*.remmina"}, QDir::Files, QDir::Name)) {
+        KeyFile profile(g_key_file_new(), g_key_file_unref);
+        if (g_key_file_load_from_file(profile.get(), QFile::encodeName(entry.absoluteFilePath()), G_KEY_FILE_NONE, nullptr))
+            library->addItem(field(profile.get(), "name"), entry.absoluteFilePath());
+    }
+    auto warn = [&](const QString &message) {
+        QMessageBox::warning(&window, app.applicationDisplayName(), message);
+    };
+    const QString sessionId = "--gapplication-app-id=org.matriarchy.Rdc.Session";
+    auto launch = [&](const QString &target) {
+        if (!QProcess::startDetached(REMMINA_CLIENT, {sessionId, "--connect", target}))
+            warn(QObject::tr("Could not start the installed Remmina client."));
+    };
+    auto validHost = [](const QString &value) {
+        const auto url = endpoint(value);
+        return url.isValid() && !url.host().isEmpty() && url.port() != 0 &&
+               !value.contains('@') && !value.trimmed().endsWith(':');
+    };
+    auto refresh = [&] {
+        quick->setVisible(library->currentIndex() == 0);
+        connect->setEnabled(library->currentIndex() > 0 || validHost(quick->text()));
+    };
+    QObject::connect(library, &QComboBox::currentIndexChanged, refresh);
+    QObject::connect(quick, &QLineEdit::textChanged, refresh);
+    refresh();
+    QObject::connect(connect, &QPushButton::clicked, [&] {
+        launch(library->currentIndex() ? library->currentData().toString()
+                                      : QString::fromLatin1(endpoint(quick->text()).toEncoded()));
+    });
+    QObject::connect(quick, &QLineEdit::returnPressed, connect, &QPushButton::click);
     QObject::connect(open, &QPushButton::clicked, [&] {
-        auto file = QFileDialog::getOpenFileName(&window, QObject::tr("Open profile"), {},
+        auto path = QFileDialog::getOpenFileName(&window, QObject::tr("Open profile"), {},
                                                  QObject::tr("Remote desktops (*.remmina *.rdp)"));
-        if (!file.isEmpty())
-            launch(file);
+        if (!path.isEmpty()) launch(path);
     });
-    QObject::connect(server, &QLineEdit::textChanged, [&](const QString &text) {
-        connectButton->setEnabled(!text.trimmed().isEmpty());
+    auto showHome = [&] {
+        editor->hide();
+        overview->show();
+        if (library->currentIndex()) library->setFocus(); else quick->setFocus();
+    };
+    QObject::connect(cancel, &QPushButton::clicked, showHome);
+    QObject::connect(add, &QPushButton::clicked, [&] {
+        for (auto *input : {name, user, domain, gateway}) input->clear();
+        const auto url = endpoint(quick->text());
+        host->setText(library->currentIndex() ? QString() : url.host(QUrl::EncodeUnicode));
+        port->setValue(library->currentIndex() ? 3389 : url.port(3389));
+        display->setCurrentIndex(0);
+        audio->setCurrentIndex(0);
+        clipboard->setChecked(true);
+        overview->hide();
+        editor->show();
+        name->setFocus();
     });
-    QObject::connect(server, &QLineEdit::returnPressed, connectButton, &QPushButton::click);
-    QObject::connect(connectButton, &QPushButton::clicked, [&] {
-        const auto authority = server->text().trimmed();
-        QUrl url;
-        url.setScheme("rdp");
-        url.setAuthority(authority, QUrl::StrictMode);
-        if (!url.isValid() || url.host().isEmpty() || authority.contains('@') || url.port() == 0) {
-            QMessageBox::warning(&window, app.applicationDisplayName(),
-                                 QObject::tr("Enter a computer name or IP address, optionally followed by a port."));
-            server->setFocus();
+    auto saveProfile = [&](bool startSession) {
+        auto address = host->text().trimmed();
+        if (address.count(':') > 1 && !address.startsWith('[')) address = '[' + address + ']';
+        auto url = endpoint(address);
+        if (!validHost(address) || url.port() != -1) {
+            warn(QObject::tr("Enter the computer name or IP address. Use the Port field for its port."));
+            host->setFocus();
             return;
         }
-        launch(QString::fromLatin1(url.toEncoded()));
-    });
-    window.resize(440, window.sizeHint().height());
-    server->setFocus();
+        url.setPort(port->value());
+        const auto title = name->text().trimmed().isEmpty() ? url.host() : name->text().trimmed();
+        KeyFile profile(g_key_file_new(), g_key_file_unref);
+        auto put = [&](const char *key, const QString &value) {
+            g_key_file_set_string(profile.get(), "remmina", key, value.toUtf8());
+        };
+        put("protocol", "RDP");
+        put("server", url.authority(QUrl::FullyEncoded));
+        put("name", title);
+        put("username", user->text().trimmed());
+        put("domain", domain->text().trimmed());
+        put("gateway_server", gateway->text().trimmed());
+        put("resolution_mode", display->currentData().toString());
+        put("sound", audio->currentData().toString());
+        put("disableclipboard", clipboard->isChecked() ? "0" : "1");
+        const QString path = profiles.filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + ".remmina");
+        QSaveFile file(path);
+        gsize size = 0;
+        g_autofree char *data = g_key_file_to_data(profile.get(), &size, nullptr);
+        if (!profiles.mkpath(".") || !file.open(QIODevice::WriteOnly) ||
+            !file.setPermissions(QFile::ReadOwner | QFile::WriteOwner) ||
+            file.write(data, size) != qint64(size) || !file.commit()) {
+            warn(QObject::tr("Could not save the connection profile."));
+            return;
+        }
+        library->addItem(title, path);
+        library->setCurrentIndex(library->count() - 1);
+        showHome();
+        if (startSession) launch(path);
+    };
+    QObject::connect(save, &QPushButton::clicked, [&] { saveProfile(false); });
+    QObject::connect(saveConnect, &QPushButton::clicked, [&] { saveProfile(true); });
+    quick->setFocus();
     window.show();
     return app.exec();
 }

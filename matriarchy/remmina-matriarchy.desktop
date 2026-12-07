@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Remmina (Matriarchy)
+Name=Matriarchy RDC
 Comment=Connect to a remote desktop
 Exec=remmina-matriarchy
 Icon=org.remmina.Remmina

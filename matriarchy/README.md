@@ -4,7 +4,7 @@ A Qt Widgets connection window built with the Matriarchy UI SDK. Enter an RDP ho
 
 ## Build and run
 
-Install Qt 6 Widgets and MatriarchyUI 0.1.5 in a CMake search prefix. These commands assume the SDK is in your user prefix. Run them from the repository root.
+Install GLib development files, Remmina, Qt 6 Widgets and MatriarchyUI 0.1.5 in a CMake search prefix. These commands assume the SDK is in your user prefix. Run them from the repository root.
 
 ```sh
 cmake -S matriarchy -B build/matriarchy -DCMAKE_PREFIX_PATH="$HOME/.local"
@@ -12,4 +12,6 @@ cmake --build build/matriarchy
 cmake --install build/matriarchy --prefix "$HOME/.local"
 ```
 
-Launch **Remmina (Matriarchy)** from the application menu or run `~/.local/bin/remmina-matriarchy`. The launcher needs `remmina` on PATH. On Arch, install `freerdp` for the RDP plugin.
+Launch **Matriarchy RDC** from the application menu or run `~/.local/bin/remmina-matriarchy`. CMake resolves the Remmina executable at configure time. The launcher uses a dedicated desktop session ID. On Arch, install `freerdp` for the RDP plugin.
+
+Choose **New connection…** to configure the RDP host, port, username, domain, gateway, display size, audio and clipboard. Save the profile for later or save and connect immediately. Profiles use Remmina’s key-file format in the user data directory under `remmina-matriarchy/profiles`. The remote session prompts for credentials.
