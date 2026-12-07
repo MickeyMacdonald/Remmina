@@ -1,3 +1,7 @@
+# Kinfolk
+
+Kinfolk is Matriarchy’s remote desktop app, built with the Matriarchy UI SDK and powered by Remmina. [Build and run Kinfolk](matriarchy/README.md).
+
 [![](https://img.shields.io/liberapay/receives/Remmina.svg?logo=liberapay)](https://liberapay.com/Remmina/donate)
 [![](https://img.shields.io/liberapay/patrons/remmina.svg?logo=liberapay)](https://liberapay.com/Remmina/donate)
 [![](https://opencollective.com/remmina/tiers/badge.svg)](https://opencollective.com/remmina)

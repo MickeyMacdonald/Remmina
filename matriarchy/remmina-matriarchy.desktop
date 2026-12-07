@@ -1,7 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Matriarchy RDC
+Name=Kinfolk
+GenericName=Remote Desktop
 Comment=Connect to a remote desktop
-Exec=remmina-matriarchy
+Exec=kinfolk
 Icon=org.remmina.Remmina
 Categories=Network;RemoteAccess;

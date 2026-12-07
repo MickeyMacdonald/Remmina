@@ -1,4 +1,4 @@
-# Remmina (Matriarchy)
+# Kinfolk
 
 A Qt Widgets connection window built with the Matriarchy UI SDK. Enter an RDP host (optionally with a port) or open an existing Remmina or RDP profile. The installed Remmina client handles the session and credentials.
 
@@ -12,6 +12,6 @@ cmake --build build/matriarchy
 cmake --install build/matriarchy --prefix "$HOME/.local"
 ```
 
-Launch **Matriarchy RDC** from the application menu or run `~/.local/bin/remmina-matriarchy`. CMake resolves the Remmina executable at configure time. The launcher uses a dedicated desktop session ID. On Arch, install `freerdp` for the RDP plugin.
+Launch **Kinfolk** from the application menu or run `~/.local/bin/kinfolk`. CMake resolves the Remmina executable at configure time. The launcher uses a dedicated desktop session ID. On Arch, install `freerdp` for the RDP plugin.
 
 Choose **New connection…** to configure the RDP host, port, username, domain, gateway, display size, audio and clipboard. Save the profile for later or save and connect immediately. Profiles use Remmina’s key-file format in the user data directory under `remmina-matriarchy/profiles`. The remote session prompts for credentials.

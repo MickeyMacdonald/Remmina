@@ -35,7 +35,7 @@ int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
     app.setApplicationName("remmina-matriarchy");
-    app.setApplicationDisplayName(QObject::tr("Matriarchy RDC"));
+    app.setApplicationDisplayName(QObject::tr("Kinfolk"));
     app.setDesktopFileName("remmina-matriarchy");
     Matriarchy::applyTheme(app);
     app.setStyleSheet(Matriarchy::controlsStyle());
