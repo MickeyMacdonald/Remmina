@@ -1,5 +1,7 @@
 # Kinfolk
 
+**Application ownership · 14 December 2026.** Kinfolk owns SSH, RDP, remote profiles, VPNs and client mesh connectivity. Matriarchy VPN is retired as a separate app. Migrate its workflows here. Homestead owns service lifecycle, device admission and the mesh controller. Seeker can request a route without taking ownership of its credentials. Check the implemented session types below before assuming a VPN adapter exists.
+
 Kinfolk is Matriarchy’s remote desktop app, built with the Matriarchy UI SDK and powered by Remmina. [Build and run Kinfolk](matriarchy/README.md).
 
 [![](https://img.shields.io/liberapay/receives/Remmina.svg?logo=liberapay)](https://liberapay.com/Remmina/donate)
